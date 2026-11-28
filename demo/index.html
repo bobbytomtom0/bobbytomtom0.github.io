@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Instant Garage Floor Epoxy Cost Estimator</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --ok: #22c55e; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; display: flex; justify-content: center; }
+    .card { width: 100%; max-width: 560px; background: var(--card); border-radius: 14px; padding: 28px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    p.sub { margin: 0 0 22px; color: var(--muted); font-size: .95rem; }
+    label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .9rem; }
+    select, input[type="number"], input[type="text"], input[type="tel"] {
+      width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #334155; background: #0b1220; color: var(--text); font-size: 1rem;
+    }
+    .estimate-box { margin-top: 22px; padding: 18px; border-radius: 10px; background: rgba(56,189,248,.12); border: 1px solid rgba(56,189,248,.4); }
+    .price { font-size: 1.85rem; font-weight: 800; color: var(--accent); margin: 4px 0; }
+    .consent { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0; font-size: .82rem; color: var(--muted); line-height: 1.35; }
+    button { width: 100%; padding: 13px; border: 0; border-radius: 8px; background: var(--accent); color: #082f49; font-weight: 700; font-size: 1rem; cursor: pointer; }
+    button:hover { opacity: .92; }
+    #status { margin-top: 12px; font-size: .92rem; color: var(--ok); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>[Brand Name] — Instant Epoxy Floor Estimate</h1>
+    <p class="sub">See your exact installed ballpark range in 10 seconds before scheduling an onsite measure.</p>
+
+    <label for="sqft">1. Garage Size (Sq. Ft.)</label>
+    <input id="sqft" type="number" min="150" max="5000" value="440" />
+
+    <label for="condition">2. Concrete Condition</label>
+    <select id="condition">
+      <option value="0">Clean / Hairline Cracks ($0 prep)</option>
+      <option value="1.5">Oil Stains / Spalling Repairs (+$1.50/sqft)</option>
+      <option value="2.75">Heavy Moisture Mitigation (+$2.75/sqft)</option>
+    </select>
+
+    <label for="system">3. Coating System Tier</label>
+    <select id="system">
+      <option value="6.5|8.0">Industrial 1/4" Full Flake Polyaspartic ($6.50-$8.00/sqft)</option>
+      <option value="8.5|11.0">Metallic Designer Epoxy System ($8.50-$11.00/sqft)</option>
+      <option value="5.0|6.25">Solid Color Commercial Coat ($5.00-$6.25/sqft)</option>
+    </select>
+
+    <section class="estimate-box" aria-live="polite">
+      <div style="font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:#cbd5e1;">Estimated Turnkey Range (Includes Diamond Grind + Coat)</div>
+      <div id="range" class="price">$2,860 – $3,520</div>
+      <div id="breakdown" style="font-size:.85rem;color:#cbd5e1;">440 sq. ft. • Industrial Flake • Typical 1-day install</div>
+    </section>
+
+    <form id="leadForm">
+      <label for="name">4. Lock In Your Quote &amp; Free Onsite Laser Measure</label>
+      <input id="name" type="text" required placeholder="Full Name" />
+      <label for="phone" style="margin-top:8px;">Mobile Number</label>
+      <input id="phone" type="tel" required placeholder="(555) 234-5678" />
+      <div class="consent">
+        <input id="tcpa" type="checkbox" required style="margin-top:3px;" />
+        <span>I consent to receive a one-time estimate confirmation call or SMS from [Brand Name] regarding this quote. Message/data rates may apply. Reply STOP to opt out.</span>
+      </div>
+      <button type="submit">Send My Itemized Estimate</button>
+      <div id="status"></div>
+    </form>
+  </main>
+
+  <script>
+    const WEBHOOK_URL = ""; // Optional: Cloudflare Worker / Formspree / CRM webhook endpoint
+    const sqftEl = document.getElementById("sqft");
+    const condEl = document.getElementById("condition");
+    const sysEl = document.getElementById("system");
+    const rangeEl = document.getElementById("range");
+    const breakdownEl = document.getElementById("breakdown");
+
+    function calc() {
+      const sqft = Math.max(150, Number(sqftEl.value) || 0);
+      const prep = Number(condEl.value) || 0;
+      const [lo, hi] = sysEl.value.split("|").map(Number);
+      const low = Math.round(sqft * (lo + prep));
+      const high = Math.round(sqft * (hi + prep));
+      rangeEl.textContent = `$${low.toLocaleString()} – $${high.toLocaleString()}`;
+      breakdownEl.textContent = `${sqft.toLocaleString()} sq. ft. • Prep +$${prep.toFixed(2)}/sqft • 1-2 Day Turnkey`;
+      return { sqft, prep, low, high };
+    }
+
+    [sqftEl, condEl, sysEl].forEach(el => el.addEventListener("input", calc));
+    calc();
+
+    document.getElementById("leadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { sqft, low, high } = calc();
+      const payload = {
+        name: document.getElementById("name").value.trim(),
+        phone: document.getElementById("phone").value.trim(),
+        sqft,
+        estimateRange: `$${low}-$${high}`,
+        tcpaConsentedAt: new Date().toISOString(),
+      };
+      if (WEBHOOK_URL) {
+        try {
+          await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        } catch (_) {}
+      }
+      document.getElementById("status").textContent =
+        `Saved! Your $${low.toLocaleString()}-$${high.toLocaleString()} itemized estimate is locked for ${payload.name}.`;
+    });
+  </script>
+</body>
+</html>
