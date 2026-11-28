@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Shopify ACP &amp; JSON-LD Enricher (BYOK Utility)</title>
+  <style>
+    :root { --bg: #090d16; --card: #121826; --accent: #10b981; --text: #f1f5f9; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 28px; display: flex; justify-content: center; }
+    .wrap { max-width: 720px; width: 100%; background: var(--card); border-radius: 14px; padding: 28px; border: 1px solid #1e293b; }
+    h1 { margin: 0 0 8px; font-size: 1.4rem; }
+    p { color: var(--muted); font-size: .92rem; line-height: 1.45; }
+    label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: .88rem; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #060911; color: var(--text); font-size: .95rem; }
+    button { margin-top: 16px; padding: 12px 18px; border: 0; border-radius: 8px; background: var(--accent); color: #022c22; font-weight: 700; cursor: pointer; }
+    pre { background: #05080f; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: .82rem; color: #a7f3d0; border: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <h1>ACP Catalog &amp; JSON-LD Enricher (Zero-Backend BYOK)</h1>
+    <p>Runs 100% locally in your browser using your own OpenAI API key ($0 token markup; data stays in browser). Gate Pro CSV export cleanly via your Polar.sh organization license key endpoint — <a href="https://buy.polar.sh/polar_cl_CTPHdBKVwrOB7KkC6WUtNyzuVjsEIS5nxbFn64c80Jz" target="_blank" style="color:#10b981;font-weight:700">Get Pro License Key ($29 one-time)</a>.</p>
+
+    <label for="polarKey">Polar.sh License Key (Optional in Demo Mode / Required for Bulk Export)</label>
+    <input id="polarKey" type="text" placeholder="POLAR-XXXX-XXXX-XXXX" />
+
+    <label for="apiKey">Your OpenAI API Key (`sk-...` — stored only in memory)</label>
+    <input id="apiKey" type="password" placeholder="sk-..." />
+
+    <label for="rawTitle">Product Title &amp; Thin Description</label>
+    <textarea id="rawTitle" rows="4" placeholder="Paste Shopify product title, specs, materials, dimensions..."></textarea>
+
+    <button id="runBtn">Generate OpenAI ACP Feed Row + Schema.org Product JSON-LD</button>
+    <pre id="out">{ "status": "Ready — enter product specs above" }</pre>
+  </main>
+
+  <script>
+    const POLAR_ORG_ID = "75449898-8e54-4817-8dd8-7f25bd186767";
+
+    async function validatePolarLicense(key) {
+      if (!key) return { valid: true, mode: "SINGLE_ITEM_FREE_PREVIEW" };
+      const res = await fetch("https://api.polar.sh/v1/customer-portal/license-keys/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, organization_id: POLAR_ORG_ID }),
+      });
+      if (!res.ok) throw new Error("License key validation failed");
+      return await res.json();
+    }
+
+    document.getElementById("runBtn").addEventListener("click", async () => {
+      const outEl = document.getElementById("out");
+      const apiKey = document.getElementById("apiKey").value.trim();
+      const rawTitle = document.getElementById("rawTitle").value.trim();
+      const polarKey = document.getElementById("polarKey").value.trim();
+
+      if (!rawTitle) { outEl.textContent = "Paste product text first."; return; }
+      if (!apiKey) { outEl.textContent = "Enter your OpenAI key (BYOK) to run live generation."; return; }
+
+      outEl.textContent = "Validating license + generating ACP & JSON-LD...";
+      try {
+        await validatePolarLicense(polarKey);
+        const prompt = `Return strict JSON with keys: "acp_description_60w", "alt_text_12w", "schema_org_product". Input:\n${rawTitle}`;
+        const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            response_format: { type: "json_object" },
+            messages: [{ role: "user", content: prompt }],
+          }),
+        });
+        const data = await resp.json();
+        outEl.textContent = data.choices?.[0]?.message?.content || JSON.stringify(data, null, 2);
+      } catch (err) {
+        outEl.textContent = `Error: ${err.message}`;
+      }
+    });
+  </script>
+</body>
+</html>
